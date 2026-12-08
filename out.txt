@@ -1,0 +1,3 @@
+date,description,amount_idr
+01/12,TRSF E-BANKING CR,1250000.0
+02/12,BIAYA ADM,-15000.0
