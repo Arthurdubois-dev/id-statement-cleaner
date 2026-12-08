@@ -2,33 +2,67 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Indonesia Bank Statement Cleaner (BCA / Mandiri)</title></head><body>
 <h1>Indonesia Bank Statement Cleaner</h1>
-<p>Paste messy lines (date, description, 1.250.000,00 CR/DB). Runs in your browser; nothing uploads.</p>
-<textarea id="in" rows="6" cols="64">01/12,TRSF E-BANKING CR,1.250.000,00 CR
-02/12,BIAYA ADM,15.000,00 DB</textarea><br>
+<p>Paste BCA or Mandiri CSV lines (quoted commas, CR/DB, or Debit/Kredit columns). Runs locally; nothing uploads.</p>
+<textarea id="in" rows="7" cols="72">Tanggal,Keterangan,Jumlah
+01/12,"TRSF E-BANKING CR, CLIENT A",1.250.000,00 CR
+02/12,"BIAYA ADM",15.000,00 DB
+03/12,"QRIS SETTLEMENT",0,450.000,00</textarea><br>
 <button id="go" type="button">Clean to CSV</button>
 <button id="dl" type="button">Download CSV</button>
+<p id="stat"></p>
 <pre id="out"></pre>
 <hr>
 <p>Working with Indonesian entity setup &amp; compliance too? <a href="https://forgaming.gumroad.com/l/pjdmd">PT PMA &amp; KBLI pre-check vault ($39)</a>.</p>
 <script>
+function splitCsv(line){
+  const out = []; let cur = "", q = false;
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i];
+    if (c === '"') { if (q && line[i+1] === '"') { cur += '"'; i++; } else { q = !q; } }
+    else if (c === ',' && !q) { out.push(cur.trim()); cur = ""; }
+    else { cur += c; }
+  }
+  out.push(cur.trim());
+  return out;
+}
+function parseIdNum(s){
+  const m = s.match(/([0-9][0-9.,]*)/);
+  if (!m) return NaN;
+  let t = m[1];
+  if (t.includes(",") && t.includes(".")) t = t.lastIndexOf(",") > t.lastIndexOf(".") ? t.replace(/\./g, "").replace(",", ".") : t.replace(/,/g, "");
+  else if (t.includes(",")) t = /,\d{2}$/.test(t) ? t.replace(",", ".") : t.replace(/,/g, "");
+  else if ((t.match(/\./g) || []).length > 1 || /\.\d{3}$/.test(t)) t = t.replace(/\./g, "");
+  return parseFloat(t);
+}
 function clean(raw){
-  const out = ["date,description,amount_idr"];
+  const rows = ["date,description,amount_idr"];
+  let skipped = 0;
   for (const line of raw.trim().split(/\r?\n/)) {
     if (!line.trim()) continue;
-    const p = line.split(",");
-    if (p.length < 3) continue;
-    const date = p[0].trim();
-    const desc = p[1].trim().replace(/"/g, '""');
-    const amt = p.slice(2).join(",").trim();
-    const sign = /DB$/i.test(amt) ? -1 : 1;
-    const num = parseFloat(amt.replace(/\s*(CR|DB)$/i, "").replace(/\./g, "").replace(",", "."));
-    if (Number.isNaN(num)) continue;
-    out.push(date + ',"' + desc + '",' + (sign * num).toFixed(2));
+    const p = splitCsv(line);
+    if (p.length < 3 || !/\d/.test(p[0])) { skipped++; continue; }
+    const date = p[0], desc = p[1].replace(/"/g, '""');
+    let val = NaN;
+    if (p.length >= 4 && !/(CR|DB)\s*$/i.test(p[2])) {
+      const db = parseIdNum(p[2]), cr = parseIdNum(p[3]);
+      if (!Number.isNaN(cr) && cr !== 0) val = cr;
+      else if (!Number.isNaN(db) && db !== 0) val = -Math.abs(db);
+    } else {
+      const amt = p.slice(2).join(" ");
+      const num = parseIdNum(amt);
+      if (!Number.isNaN(num)) val = /DB\s*$/i.test(amt) ? -Math.abs(num) : num;
+    }
+    if (Number.isNaN(val)) { skipped++; continue; }
+    rows.push(date + ',"' + desc + '",' + val.toFixed(2));
   }
-  return out.join("\n");
+  return { csv: rows.join("\n"), kept: rows.length - 1, skipped };
 }
-const inp = document.getElementById("in"), out = document.getElementById("out");
-const run = () => { out.textContent = clean(inp.value); };
+const inp = document.getElementById("in"), out = document.getElementById("out"), stat = document.getElementById("stat");
+const run = () => {
+  const r = clean(inp.value);
+  out.textContent = r.csv;
+  stat.textContent = "Cleaned: " + r.kept + " | Skipped headers/noise: " + r.skipped;
+};
 document.getElementById("go").onclick = run;
 document.getElementById("dl").onclick = () => {
   run();
