@@ -1,0 +1,8 @@
+{
+  "name": "id-statement-cleaner",
+  "version": "0.1.0",
+  "description": "Parse Indonesian BCA/Mandiri statement CSV lines into signed numbers",
+  "main": "index.js",
+  "keywords": ["indonesia", "bca", "mandiri", "idr", "csv"],
+  "license": "MIT"
+}
